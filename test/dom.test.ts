@@ -284,3 +284,84 @@ it('ignores invalid Android durations and still allows explicit cancellation', (
   vibrate({ vibrate: 0 });
   expect(navigator.vibrate).toHaveBeenCalledWith(0);
 });
+
+describe('drag interruptions', () => {
+  beforeEach(() => useEngine('switch'));
+
+  it.each(['blur', 'pagehide', 'visibilitychange', 'mute'])('ends a burst on %s and recovers', reason => {
+    const drag = attachDrag(document.body.appendChild(document.createElement('div')));
+    const input = drag.element!;
+    try {
+      input.dispatchEvent(pointer('pointerdown'));
+      now += SWITCH_TRACKING_ARM_MS;
+      drag.tick('burst');
+      expect(input.style.transform).not.toBe('');
+      if (reason === 'mute') {
+        setMuted(true);
+        expect(input.disabled).toBe(true);
+        setMuted(false);
+        expect(input.disabled).toBe(false);
+      } else if (reason === 'visibilitychange') {
+        const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+        document.dispatchEvent(new Event(reason));
+        hidden.mockRestore();
+      } else window.dispatchEvent(new Event(reason));
+      window.dispatchEvent(pointer('pointermove'));
+      window.dispatchEvent(pointer('pointermove'));
+      expect(input.style.transform).toBe('');
+      input.dispatchEvent(pointer('pointerdown', 0, 0, 2));
+      now += SWITCH_TRACKING_ARM_MS;
+      drag.tick();
+      expect(input.style.transform).not.toBe('');
+    } finally {
+      drag.destroy();
+    }
+  });
+
+  it('does not forward a click after an interrupted touch', () => {
+    const surface = document.body.appendChild(document.createElement('div'));
+    const button = surface.appendChild(document.createElement('button'));
+    const clicked = vi.fn();
+    button.addEventListener('click', clicked);
+    document.elementFromPoint = vi.fn(() => button);
+    const drag = attachDrag(surface, { passTaps: true });
+    drag.element!.dispatchEvent(pointer('pointerdown'));
+    window.dispatchEvent(new Event('blur'));
+    drag.element!.click();
+    expect(clicked).not.toHaveBeenCalled();
+    drag.destroy();
+  });
+
+  it.each(['switch', 'vibrate'] as const)('a stale %s handle cannot affect a later attachment', engine => {
+    useEngine(engine);
+    const surface = document.body.appendChild(document.createElement('div'));
+    const first = attachDrag(surface);
+    first.destroy();
+    const second = attachDrag(surface);
+    first.destroy();
+    first.begin();
+    now += SWITCH_TRACKING_ARM_MS;
+    first.tick();
+    if (engine === 'vibrate') expect(navigator.vibrate).not.toHaveBeenCalled();
+    else expect(first.element!.style.transform).toBe('');
+    expect(attachDrag(surface)).toBe(second);
+    second.destroy();
+  });
+});
+
+it.each(['switch', 'vibrate'] as const)('detaching a stale %s tap does not enable duplicates', engine => {
+  useEngine(engine);
+  const button = document.body.appendChild(document.createElement('button'));
+  const old = attachTap(button);
+  old();
+  const current = attachTap(button);
+  old();
+  const duplicate = attachTap(button);
+  if (engine === 'switch') expect(button.querySelectorAll('[switch]')).toHaveLength(1);
+  else {
+    button.click();
+    expect(navigator.vibrate).toHaveBeenCalledTimes(1);
+  }
+  duplicate();
+  current();
+});

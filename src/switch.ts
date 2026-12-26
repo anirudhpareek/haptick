@@ -65,7 +65,9 @@ const live = new Set<HTMLInputElement>();
 let unwatchMute: (() => void) | null = null;
 
 function applyPointerEvents(input: HTMLInputElement): void {
-  input.style.pointerEvents = isMuted()
+  // Hit testing alone doesn't stop a switch WebKit is already tracking.
+  input.disabled = isMuted();
+  input.style.pointerEvents = input.disabled
     ? 'none'
     : input.dataset.haptickCatch === ''
       ? 'auto'
@@ -144,6 +146,21 @@ export function on<E extends Event>(
   return () => target.removeEventListener(type, handler, options);
 }
 
+/** The page may lose the gesture without receiving a pointerup. */
+export function onInterrupt(view: Window, cancel: () => void): () => void {
+  const off = [
+    on(view, 'pagehide', cancel),
+    on(view, 'blur', cancel),
+    on(view.document, 'visibilitychange', () => {
+      if (view.document.hidden) cancel();
+    }),
+    onMutedChange(muted => {
+      if (muted) cancel();
+    }),
+  ];
+  return () => off.forEach(remove => remove());
+}
+
 /** Follows one touch at the window level (an ancestor that captures the
  *  pointer stops the switch seeing its own moves), calls `onSwipe` once it
  *  stops being a tap, and `onEnd` when the finger lifts or a scroll takes
@@ -159,6 +176,10 @@ export function watchTouch(
   onMove?: (x: number, y: number) => void,
 ): () => void {
   const unbinds = [
+    onInterrupt(view, () => {
+      guard.cancel();
+      onEnd();
+    }),
     on<PointerEvent>(
       view,
       'pointermove',

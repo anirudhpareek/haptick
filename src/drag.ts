@@ -7,6 +7,7 @@ import {
   injectSheet,
   isRtl,
   on,
+  onInterrupt,
   park,
   removeSwitch,
   viewOf,
@@ -69,14 +70,23 @@ export function attachDrag(
 ): HapticDrag {
   const existing = attached.get(surface);
   if (existing) return existing;
+  let destroyed = false;
   if (hapticEngine() !== 'switch') {
-    return {
+    const handle: HapticDrag = {
       element: null,
       begin: () => undefined,
-      tick: (haptic = 'tick') => vibrate(haptic),
+      tick(haptic = 'tick') {
+        if (!destroyed) vibrate(haptic);
+      },
       end: () => undefined,
-      destroy: () => undefined,
+      destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        attached.delete(surface);
+      },
     };
+    attached.set(surface, handle);
+    return handle;
   }
 
   ensurePositioned(surface);
@@ -97,7 +107,7 @@ export function attachDrag(
   };
   const start = (pointerId?: number) => {
     end();
-    if (isMuted()) return;
+    if (destroyed || isMuted()) return;
     const t = new SwitchDragTicker({ rtl: isRtl(input), moveGap });
     t.begin(performance.now(), input.checked);
     ticker = t;
@@ -107,6 +117,7 @@ export function attachDrag(
       if (owns(e)) end();
     };
     const unbinds = [
+      onInterrupt(view, end),
       // Capture phase, so surfaces that stop propagation still count moves,
       // and before the surface's own handlers so their ticks join this move.
       on<PointerEvent>(
@@ -169,6 +180,8 @@ export function attachDrag(
     },
     end,
     destroy() {
+      if (destroyed) return;
+      destroyed = true;
       end();
       finishTap();
       unbinds.forEach((unbind) => unbind());
