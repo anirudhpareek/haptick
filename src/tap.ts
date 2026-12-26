@@ -3,7 +3,6 @@ import type { Haptic } from './presets';
 import {
   INERT_HOST,
   createSwitch,
-  ensurePositioned,
   injectSheet,
   isRtl,
   on,
@@ -27,6 +26,14 @@ const noop = () => undefined;
 // Attaching twice would stack two switches; the second call is a no-op.
 const attached = new WeakSet<HTMLElement>();
 
+// A checkbox becomes the activation target. Its click bubbles, but the
+// browser no longer follows the link or runs the form's default action.
+function needsNativeActivation(host: HTMLElement): boolean {
+  if (host.closest('a[href], label, input, select, textarea')) return true;
+  const button = host.closest('button');
+  return !!button?.form && button.type !== 'button';
+}
+
 /** Tap haptics for a button, tab, chip or card. Returns a function that
  *  removes them.
  *
@@ -40,6 +47,7 @@ export function attachTap(
 ): () => void {
   const engine = hapticEngine();
   if (engine === 'none' || attached.has(host)) return noop;
+  if (engine === 'switch' && needsNativeActivation(host)) return noop;
   attached.add(host);
   let detached = false;
   if (engine === 'vibrate') {
@@ -54,7 +62,6 @@ export function attachTap(
     };
   }
 
-  ensurePositioned(host);
   const input = createSwitch(host, { debug });
   const guard = new TapGuard();
   let unwatch: (() => void) | null = null;

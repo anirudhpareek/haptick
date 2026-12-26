@@ -2,7 +2,6 @@ import { hapticEngine, isMuted, vibrate } from './engine';
 import { resolveHaptic, type Haptic } from './presets';
 import {
   createSwitch,
-  ensurePositioned,
   forwardTap,
   injectSheet,
   isRtl,
@@ -89,7 +88,6 @@ export function attachDrag(
     return handle;
   }
 
-  ensurePositioned(surface);
   const input = createSwitch(surface, { drag: true, zIndex, catchTouches, debug });
   const view = viewOf(input);
   let ticker: SwitchDragTicker | null = null;

@@ -27,6 +27,7 @@ const BASE_STYLE = [
   'margin:0',
   'padding:0',
   'border:0',
+  'border-radius:inherit',
   'appearance:auto',
   '-webkit-appearance:auto',
   'opacity:0',
@@ -94,6 +95,12 @@ export function createSwitch(
   input.tabIndex = -1;
   // CSSOM, not a style attribute, so a strict CSP doesn't block it.
   input.style.cssText = BASE_STYLE;
+  // Native controls can ignore border-radius when hit testing. Clip their
+  // corners using the same style read needed for the containing block.
+  const style = viewOf(input).getComputedStyle(host);
+  const radius = style.borderRadius;
+  if (radius && radius !== '0px') input.style.clipPath = `inset(0 round ${radius})`;
+  if (style.position === 'static') host.style.position = 'relative';
   // Drag surfaces own the gesture; their switch must not start a scroll.
   input.style.touchAction = drag ? 'none' : 'manipulation';
   if (zIndex !== undefined) input.style.zIndex = String(zIndex);
@@ -112,12 +119,6 @@ export function removeSwitch(input: HTMLInputElement): void {
     unwatchMute?.();
     unwatchMute = null;
   }
-}
-
-/** The switch fills its host, so the host must be a containing block. */
-export function ensurePositioned(host: HTMLElement): void {
-  const view = host.ownerDocument.defaultView ?? window;
-  if (view.getComputedStyle(host).position === 'static') host.style.position = 'relative';
 }
 
 /** The window a switch's touches arrive in (an iframe has its own). */
