@@ -170,6 +170,27 @@ describe('attachDrag on iOS', () => {
     expect(input.style.transform).toBe('');
   });
 
+  it.each(['pointermove', 'pointerup', 'pointercancel', 'pointerdown'])(
+    'keeps an active drag intact on another pointer’s %s',
+    (type) => {
+      const drag = attachDrag(document.body.appendChild(document.createElement('div')));
+      const input = drag.element!;
+      try {
+        input.dispatchEvent(pointer('pointerdown', 10, 10, 1));
+        drag.tick();
+        now += SWITCH_TRACKING_ARM_MS;
+        input.dispatchEvent(pointer(type, 20, 10, 2));
+        expect(input.style.transform).toBe('');
+        window.dispatchEvent(pointer('pointermove', 30, 10, 1));
+        expect(input.style.transform).toBe('translateX(-10000px)');
+        window.dispatchEvent(pointer('pointercancel', 30, 10, 1));
+        expect(input.style.transform).toBe('');
+      } finally {
+        drag.destroy();
+      }
+    },
+  );
+
   it('returns the existing drag when a surface is attached twice', () => {
     const surface = document.body.appendChild(document.createElement('div'));
     const drag = attachDrag(surface);

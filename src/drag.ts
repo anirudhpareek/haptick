@@ -95,23 +95,32 @@ export function attachDrag(
     ticker = null;
     input.style.transform = '';
   };
-  const begin = () => {
+  const start = (pointerId?: number) => {
     end();
     if (isMuted()) return;
     const t = new SwitchDragTicker({ rtl: isRtl(input), moveGap });
     t.begin(performance.now(), input.checked);
     ticker = t;
+    // Manual begin() has no initiating event and retains its existing behavior.
+    const owns = (e: PointerEvent) => pointerId === undefined || e.pointerId === pointerId;
+    const finish = (e: PointerEvent) => {
+      if (owns(e)) end();
+    };
     const unbinds = [
       // Capture phase, so surfaces that stop propagation still count moves,
       // and before the surface's own handlers so their ticks join this move.
-      on(view, 'pointermove', () => leapfrog(t.move(performance.now())), {
-        capture: true,
-        passive: true,
-      }),
+      on<PointerEvent>(
+        view,
+        'pointermove',
+        (e) => {
+          if (owns(e)) leapfrog(t.move(performance.now()));
+        },
+        { capture: true, passive: true },
+      ),
       // End on the lift too, so a surface that misses its own pointerup
       // can't leave the switch parked out of reach.
-      on(view, 'pointerup', end, { capture: true }),
-      on(view, 'pointercancel', end, { capture: true }),
+      on(view, 'pointerup', finish, { capture: true }),
+      on(view, 'pointercancel', finish, { capture: true }),
     ];
     unbindDrag = () => unbinds.forEach((unbind) => unbind());
   };
@@ -126,7 +135,10 @@ export function attachDrag(
 
   const unbinds = [
     on<PointerEvent>(input, 'pointerdown', (e) => {
-      if (autoBegin) begin();
+      if (autoBegin) {
+        if (ticker) return;
+        start(e.pointerId);
+      }
       if (!passTaps) return;
       finishTap();
       guard.down(e.clientX, e.clientY);
@@ -151,7 +163,7 @@ export function attachDrag(
 
   const drag: HapticDrag = {
     element: input,
-    begin,
+    begin: () => start(),
     tick(haptic = 'tick') {
       if (ticker) leapfrog(ticker.request(performance.now(), resolveHaptic(haptic).iosTicks));
     },
