@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { attachDrag } from '../src/drag';
-import { resetHapticEngine, setMuted } from '../src/engine';
+import { resetHapticEngine, setMuted, vibrate } from '../src/engine';
 import { PRESETS } from '../src/presets';
 import { preventSwipeBack } from '../src/swipe-back';
 import { attachTap } from '../src/tap';
@@ -272,4 +272,15 @@ describe('preventSwipeBack', () => {
     el.dispatchEvent(next);
     expect(next.defaultPrevented).toBe(true);
   });
+});
+
+it('ignores invalid Android durations and still allows explicit cancellation', () => {
+  useEngine('vibrate');
+  vibrate({ vibrate: -1 });
+  vibrate({ vibrate: [20, NaN, 10] });
+  vibrate({ vibrate: Infinity });
+  vibrate({ vibrate: [20, -1, 10] });
+  expect(navigator.vibrate).not.toHaveBeenCalled();
+  vibrate({ vibrate: 0 });
+  expect(navigator.vibrate).toHaveBeenCalledWith(0);
 });
