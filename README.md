@@ -65,6 +65,29 @@ A newer accepted Haptick vibration supersedes the old signal. Muting or calling
 `cancelVibration()` stops the active vibration. The browser shares one vibration
 channel across the page. These calls have no effect on native iPhone switch ticks.
 
+### Slider and scrubber feedback
+
+```ts
+import { attachDrag, createDetents } from 'haptick';
+
+const drag = attachDrag(slider);
+const marks = createDetents({ steps: 20, hysteresis: 0.08, center: 'heavy', edge: 'burst' });
+
+// On pointer down, reset and sample the starting fraction.
+marks.reset();
+marks.update(startFraction);
+
+// In the move handler, pass the current fraction between 0 and 1.
+const cue = marks.update(fraction);
+if (cue) drag.tick(cue);
+```
+
+Use `marks.index` for the displayed mark. It starts at `null` and ranges
+from 0 through `steps`. Hysteresis defaults to zero. At 0.08, move 8% of
+a step beyond the halfway line before changing marks. A fast jump emits
+one cue, with an end stop taking priority over the center. The helper
+does not own the gesture or play anything by itself.
+
 ## Run it locally
 
 ```sh
