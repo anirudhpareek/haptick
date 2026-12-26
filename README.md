@@ -50,6 +50,21 @@ their contents. This keeps the browser's default action intact. Use an explicit
 `type="button"` for a non-submit action inside a form. Attach after mounting
 and reattach if a button changes its form association, type or corner radius.
 
+### Stopping a vibration
+
+On browsers with the Vibration API, pass an abort signal to stop a pattern early.
+
+```ts
+const controller = new AbortController();
+vibrate('warning', { signal: controller.signal });
+// When the operation is dismissed:
+controller.abort();
+```
+
+A newer accepted Haptick vibration supersedes the old signal. Muting or calling
+`cancelVibration()` stops the active vibration. The browser shares one vibration
+channel across the page. These calls have no effect on native iPhone switch ticks.
+
 ## Run it locally
 
 ```sh
