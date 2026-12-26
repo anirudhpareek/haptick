@@ -458,3 +458,34 @@ describe('Android vibration cancellation', () => {
     expect(navigator.vibrate).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('passTaps ownership', () => {
+  beforeEach(() => useEngine('switch'));
+  it('requires one completed touch for each forwarded tap', () => {
+    const surface = document.body.appendChild(document.createElement('div'));
+    const button = surface.appendChild(document.createElement('button'));
+    const clicked = vi.fn();
+    button.addEventListener('click', clicked);
+    document.elementFromPoint = vi.fn(() => button);
+    const drag = attachDrag(surface, { passTaps: true });
+    const input = drag.element!;
+    try {
+      input.click();
+      expect(clicked).not.toHaveBeenCalled();
+      input.dispatchEvent(pointer('pointerdown', 10, 10));
+      input.dispatchEvent(pointer('pointerdown', 20, 20, 2));
+      input.dispatchEvent(pointer('pointerup', 20, 20, 2));
+      input.click();
+      input.dispatchEvent(pointer('pointerup', 10, 10));
+      input.click();
+      expect(clicked).not.toHaveBeenCalled();
+      input.dispatchEvent(pointer('pointerdown', 10, 10));
+      input.dispatchEvent(pointer('pointerup', 10, 10));
+      input.click();
+      input.click();
+      expect(clicked).toHaveBeenCalledTimes(1);
+    } finally {
+      drag.destroy();
+    }
+  });
+});

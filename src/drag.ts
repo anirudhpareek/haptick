@@ -136,6 +136,7 @@ export function attachDrag(
 
   const guard = new TapGuard();
   const last = { x: 0, y: 0 };
+  let pendingTap = false;
   let unwatch: (() => void) | null = null;
   const finishTap = () => {
     unwatch?.();
@@ -144,12 +145,18 @@ export function attachDrag(
 
   const unbinds = [
     on<PointerEvent>(input, 'pointerdown', (e) => {
+      if (unwatch) {
+        // Two fingers on the same switch cannot identify one tap target.
+        pendingTap = false;
+        guard.cancel();
+        return;
+      }
       if (autoBegin) {
         if (ticker) return;
         start(e.pointerId);
       }
       if (!passTaps) return;
-      finishTap();
+      pendingTap = true;
       guard.down(e.clientX, e.clientY);
       last.x = e.clientX;
       last.y = e.clientY;
@@ -162,9 +169,9 @@ export function attachDrag(
     // the surface's ancestors must not read that as a tap.
     on<MouseEvent>(input, 'click', (e) => {
       e.stopPropagation();
-      if (!passTaps) return;
-      finishTap();
-      if (guard.acceptClick()) forwardTap(input, last.x, last.y);
+      if (!pendingTap) return;
+      pendingTap = false;
+      if (!unwatch && guard.acceptClick()) forwardTap(input, last.x, last.y);
     }),
   ];
   surface.appendChild(input);
